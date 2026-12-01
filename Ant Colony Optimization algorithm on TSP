@@ -1,0 +1,162 @@
+clear all
+clc
+%基本信息
+total=50;
+ant_num=3;
+ant=cell(1,ant_num);%记录走过的城市编号！
+a=1;
+b=5;
+rou=0.5; %信息素消失率
+load citys_data.mat;
+ci_num=length(citys);
+city_lin = num2cell(citys, 2);%城市编号
+dis=distance(city_lin,ci_num);
+
+%贪心算法求路径================================
+max_dis=max(dis(:));
+dis_t=dis;
+road_sum=0;
+for i=1:ci_num 
+    dis_t(i,i)=max_dis;
+end
+[min_row,min_col]=find(min(dis_t(:)));
+road_sum=road_sum+dis_t(min_row,min_col);
+dis_t(min_row,min_col)=max_dis;
+dis_t(min_col,min_row)=max_dis;
+for i=1:ci_num-1
+    [min_row,min_col]=find(min(dis_t(min_col,:)));
+    dis_t(min_row,min_col)=max_dis;
+    dis_t(min_col,min_row)=max_dis;
+    road_sum=road_sum+dis_t(min_row,min_col);
+end
+%===============================================
+
+%信息素初始化
+info_0=ant_num/road_sum;
+info=ones(ci_num,ci_num)*info_0;
+for i=1:ci_num
+    info(i,i)=0;
+end
+
+all_best_len = inf;
+all_best_path = [];
+
+n=ci_num;
+for t=1:total
+    %选择出发城市
+    r_for=0;
+    for i=1:ant_num
+        r=randi(n);
+        ant{i}(1)=r;
+    end
+
+    for i=1:ant_num
+        ci_copy=city_lin;
+        n=ci_num;
+        visited=false(1,ci_num);
+        visited(ant{i}(1))=true;
+        for m=1:ci_num-1
+            ci_pre=ant{i}(m);
+            visited(ci_pre)=true;
+            p=P_func(dis,info,a,b,ci_pre,visited);
+            ci_next=select(p);%轮盘赌选择下一个城市,p是概率数组
+            ant{i}(m+1)=ci_next;
+        end
+        ant{i}(ci_num+1) = ant{i}(1);
+    end
+    %信息素更新
+    info=renew_info(info,rou,ant,dis,ci_num);
+    for i=1:ant_num
+        L=cal_road(ant{i},dis,ci_num);
+        if L<all_best_len
+            all_best_len=L;
+            all_best_path=ant{i};
+        end
+    end
+end
+
+
+%AI辅助==========================================================
+figure;
+plot(citys(:,1), citys(:,2), 'ro', 'MarkerSize', 10, 'MarkerFaceColor', 'r');
+hold on;
+for i = 1:ci_num
+    text(citys(i,1)+0.02, citys(i,2), num2str(i), 'FontSize', 12);
+end
+
+opt_x = citys(all_best_path, 1);
+opt_y = citys(all_best_path, 2);
+plot(opt_x, opt_y, 'b-', 'LineWidth', 2);
+
+for i = 1:ci_num
+    p_start = all_best_path(i);
+    p_end = all_best_path(i+1);
+
+    x1 = citys(p_start, 1); y1 = citys(p_start, 2);
+    x2 = citys(p_end, 1);   y2 = citys(p_end, 2);
+    
+    ratio = 0.6; 
+    x_arrow = x1 + (x2 - x1) * ratio;
+    y_arrow = y1 + (y2 - y1) * ratio;
+    
+    % 计算方向向量 (u, v)
+    % 注意：因为地图坐标在 0~1 之间，这里乘以 0.1 是为了控制箭头显示的物理长度
+    % 如果箭头太短，就把 0.1 改大；如果太长，就改小
+    u = (x2 - x1) * 0.1; 
+    v = (y2 - y1) * 0.1;
+    
+    % 使用 quiver 画箭头
+    % 参数：起点x, 起点y, 方向x, 方向y, 自动缩放(设为0表示不自动缩放), 其他属性
+    quiver(x_arrow, y_arrow, u, v, 0, 'Color', 'm', 'LineWidth', 1.2, 'MaxHeadSize', 2);
+end
+title(sprintf('最终最优路径: %.4f', all_best_len));
+
+%函数==============================================================
+function dis=distance(ge,ge_num)
+    dis=zeros(ge_num,ge_num);
+    for i=1:ge_num
+        for j=i+1:ge_num
+            dis(i,j)=((ge{i}(1)-ge{j}(1))^2+(ge{i}(2)-ge{j}(2))^2)^0.5;
+            dis(j,i)=dis(i,j);
+        end
+    end
+end
+
+function p_ij=P_func(dis,info,a,b,i,left)
+    p_ij=zeros(1,length(left));
+    for j=1:length(left)
+        if ~left(j)
+            p_ij(j)=info(i,j)^a*(1/dis(i,j))^b;
+        end
+    end
+    p_all=sum(p_ij);
+    p_ij=p_ij/p_all;
+end
+
+function info_new=renew_info(info,rou,ant,dis,ci_num)
+    info_new=info*(1-rou);
+    for i=1:length(ant)
+        c_dis=0;
+        for j=1:ci_num
+            m=ant{i}(j);
+            n=ant{i}(j+1);
+            c_dis=c_dis+dis(m,n);
+            info_new(m,n)=info_new(m,n)+1/c_dis;
+            info_new(n,m)=info_new(n,m)+1/c_dis;
+        end
+    end
+end
+
+function ci_next=select(p)
+    q=rand;
+    p_sum=cumsum(p);
+    idx=find(p_sum>=q,1,'first');
+    ci_next=idx;
+end
+
+function re=cal_road(path,dis,ci_num)
+    re=0;
+    for i=1:ci_num
+        re=re+dis(path(i),path(i+1));
+    end
+end
