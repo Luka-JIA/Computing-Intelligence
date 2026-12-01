@@ -1,0 +1,110 @@
+clear
+
+np=500; %种群数量
+%nt=10; %子集位数
+cn_max=100;
+p_cross=0.75;
+p_mut=0.05;
+cn=1;
+
+% C1=[-2.1351,2.0917,-0.1327,-4.1006];
+% C2=[1.0152,-3.9811,-2.6683,3.7535];
+% C3=[4.0592,2.1940,-0.1503,0.0023];
+% C4=[-3.0498,-3.0471,-0.9008,-4.3712];
+% C5=[0.2073,2.9932,-4.0802,1.8794];
+
+C1=randi([-10,10],[1,4]);
+C2=randi([-10,10],[1,4]);
+C3=randi([-10,10],[1,4]);
+C4=randi([-10,10],[1,4]);
+C5=randi([-10,10],[1,4]);
+
+ge={abs(C1),abs(C2),abs(C3),abs(C4),abs(C5)};
+num=length(C1);
+ge_step={};
+ge_step_val=[];
+
+%在进化准则范围内的遗传优化
+%停止条件
+while cn<=cn_max
+    %适应度计算
+    [best,eva_val]=fit(ge,num);
+    %选择种群
+    ge_sel_lin=sel(eva_val);
+    %遗传运算之染色体交叉
+    ge_cro=cro(ge,ge_sel_lin,p_cross,num);
+    %遗传运算之基因突变
+    ge_mut=muta(ge_cro,ge_sel_lin,p_mut);
+    %种群更新
+    ge=ge_mut;
+    %要输出每一次遗传变化后的最优成员，并记录
+    [be_aft,eva_aft]=fit(ge,num);
+    [min_val, min_idx] = min(eva_aft);
+    ge_step{cn} = ge{min_idx};
+    ge_step_val(cn) = min_val;
+    cn=cn+1;
+end
+result=1/(1+ge_step_val(end));
+fprintf("y的最大值为：%.2f",result);
+plot(1:cn_max,ge_step_val,'o')
+
+function [best,eva]=fit(ge,num)  %ge是生成的种群，eva是适应值
+ves=length(ge);
+re=0;
+n=1;
+be=[];
+while n<=ves
+    for i=1:num
+        re=re+ge{n}(i);
+    end
+    be(n)=re;
+    re=0;
+    n=n+1;
+end
+[best]=min(be);
+eva=be;
+end
+
+function re=sel(eva)   %re是经选择后的种群索引
+ves=length(eva);
+%适应值占比
+c=max(eva)-eva+eps;
+p=c/sum(c);
+cum=cumsum(p);
+re=zeros(1,ves);
+for i=1:ves
+    r=rand;
+    re(i)=find(cum>=r,1,'first');
+end
+end
+
+function cr_ge = cro(ge,re,p_cross, num)
+    for i=1:length(re)
+        cr_ge(i)=ge(re(i));
+    end
+    % cr_ge = ge;
+    n = length(ge);
+    for i = 1:2:n-1
+        if rand < p_cross
+            b = randi(num-1);   % 交叉点，1 ~ num-1
+            temp = cr_ge{i}(b+1:end);
+            cr_ge{i}(b+1:end) = cr_ge{i+1}(b+1:end);
+            cr_ge{i+1}(b+1:end) = temp;
+        end
+    end
+end
+
+function mu_ge=muta(ge_cro,re,p_muta)
+% for i=1:length(re)
+%     mu_ge(i)=ge(re(i));
+% end
+mu_ge=ge_cro;
+for i=1:length(re)
+    for j=1:length(mu_ge{i})
+        a=rand;
+        if a<p_muta
+            mu_ge{i}(j)=mu_ge{i}(j)+randn*0.2;
+        end
+    end
+end
+end
