@@ -1,0 +1,152 @@
+clear
+
+np=500; %种群数量
+% nt=10; %子集位数
+cn_max=100;
+p_cross=0.75;
+p_mut=0.05;
+cn=1;
+city_list=cell(1,np);
+
+city10=[0.4 0.4439;0.2439 0.1463;0.1707 0.2293;...
+    0.2293 0.761;0.5171 0.9414;0.8732 0.6536;0.6878...
+    0.5219;0.8488 0.3609;0.6683 0.2536;0.6195 0.2634];
+
+
+group_num=length(city10);
+
+city_lin = num2cell(city10, 2);
+dis=distance(city_lin,group_num);%dis为两座城市距离集合
+
+for i=1:np
+    city_list{i}=randperm(group_num);%list为城市顺序集合
+end
+
+%在进化准则范围内的遗传优化
+%停止条件
+while cn<=cn_max
+    %适应度计算
+    [eva_val]=fit(dis,city_list,np);
+    %选择种群
+    li_sel_lin=sel(eva_val);
+    %遗传运算之染色体交叉
+    li_cro=cro(city_list,li_sel_lin,p_cross);
+    %遗传运算之基因突变
+    li_mut=muta(li_cro,li_sel_lin,p_mut,group_num);
+    %种群更新
+    city_list=li_mut;
+    %要输出每一次遗传变化后的最优成员，并记录
+    [eva_aft]=fit(dis,city_list,np);
+    [min_val, min_idx] = min(eva_aft);
+    li_step{cn} = city_list{min_idx};
+    li_step_val(cn) = min_val;
+    cn=cn+1;
+end
+
+min_arr=city_list{min_idx};  
+result=li_step_val(end);
+fprintf("总路程的最小值为：%.2f",result);
+plot(city10(:,1),city10(:,2),'o');
+hold on;
+x_path = city10(min_arr, 1);
+y_path = city10(min_arr, 2);
+plot([x_path; x_path(1)], [y_path; y_path(1)], 'b-', 'LineWidth', 1.5);
+for k = 1:group_num
+    text(city10(k,1)+0.01, city10(k,2)+0.01, num2str(k), 'FontSize', 10);
+end
+title('最佳路径图');
+xlabel('城市位置横坐标');
+ylabel('城市位置纵坐标');
+hold off;
+
+plot(1:cn_max, li_step_val, 'b-o', 'LineWidth', 1.5, 'MarkerSize', 4);
+xlabel('迭代次数');
+ylabel('总路程');
+title('遗传算法收敛曲线');
+
+function dis=distance(ge,ge_num)
+dis=zeros(ge_num,ge_num);
+for i=1:ge_num
+    for j=i+1:ge_num
+        dis(i,j)=((ge{i}(1)-ge{j}(1))^2+(ge{i}(2)-ge{j}(2))^2)^0.5;
+        dis(j,i)=dis(i,j);
+    end
+end
+end
+
+
+function [eva]=fit(dis,ci_list,np)  %ci_list是城市顺序种群集合，eva是适应值集合
+ci_l=length(ci_list{1});
+dis_sum=zeros(1,np);
+for i=1:np
+    for j=1:ci_l-1
+        l_step=dis(ci_list{i}(j),ci_list{i}(j+1));
+        dis_sum(i)=dis_sum(i)+l_step;
+    end
+    dis_sum(i)=dis_sum(i)+dis(ci_list{i}(ci_l),ci_list{i}(1));
+end
+eva=dis_sum;
+end
+
+
+function re=sel(eva)   %re是经选择后的种群索引
+ves=length(eva);
+%适应值占比
+c=max(eva)-eva+eps;  %要选择总路程最小，即适应值最小的占比更大
+p=c/sum(c);
+cum=cumsum(p);
+re=zeros(1,ves);
+for i=1:ves
+    r=rand;
+    re(i)=find(cum>=r,1,'first');
+end
+end
+
+
+function cr_li = cro(list,re,p_cross)
+    num=length(list{1});    %num为城市数量，对应每一个染色体基因位数
+    cr_li=list(re);
+
+    for i=1:2:length(re)-1    %re是种群索引，length即种群内染色体数量
+        if rand<p_cross
+            s1=randi([2,num-2]);  %在每一条染色体内生成两个交叉切点，采用OX交叉
+            s2=randi([2,num-2]);
+        while s1==s2
+            s2=randi([2,num-2]);  
+        end
+            p1=min(s1,s2);
+            p2=max(s1,s2);
+
+            te_i=[cr_li{i}(p2+1:end),cr_li{i}(1:p2)];  
+            te_i(ismember(te_i, cr_li{i+1}(p1:p2))) = [];  %记录除去交换位置外的基因位
+            cr_li{i}(p2+1:end)=te_i(1:length(cr_li{i})-p2); %从交换位后开始填充temp内的元素
+            cr_li{i}(1:p1-1)=te_i(length(cr_li{i})-p2+1:length(te_i));
+
+            te_i1=[cr_li{i+1}(p2+1:end),cr_li{i+1}(1:p2)];
+            te_i1(ismember(te_i1, cr_li{i}(p1:p2))) = [];
+            cr_li{i+1}(p2+1:end)=te_i1(1:length(cr_li{i+1})-p2);
+            cr_li{i+1}(1:p1-1)=te_i1(length(cr_li{i+1})-p2+1:length(te_i1));
+
+            temp=cr_li{i}(p1:p2);
+            cr_li{i}(p1:p2)=cr_li{i+1}(p1:p2);
+            cr_li{i+1}(p1:p2)=temp;
+        end
+    end
+end
+
+function mu_cl=muta(cr_li,re,p_muta,group_num)
+mu_cl=cr_li;
+for i=1:length(re)
+     if rand < p_muta
+         % 交换变异：随机选两个不同位置，交换城市
+         p1 = randi(group_num);
+         p2 = randi(group_num);
+         while p2 == p1
+             p2 = randi(group_num);
+         end
+         temp = mu_cl{i}(p1);
+         mu_cl{i}(p1) = mu_cl{i}(p2);
+         mu_cl{i}(p2) = temp;
+     end
+end
+end
